@@ -1,0 +1,89 @@
+networks:
+  default_net:
+    external: false
+
+volumes:
+  gtech_home:
+  jupyter_home:
+  simple_forge_home:
+  codex_home:
+
+services:
+  keygen:
+    image: myhub.local/key_fixer_upper
+    build: ./key_fixer_upper
+    init: true # TODO wait on subprocs and clean up properly
+    container_name: keygen.local
+    environment:
+      - INJECTED_KEYS
+    volumes:
+      - gtech_home:/volumes/gtech_home
+      - jupyter_home:/volumes/jupyter_home
+      - codex_home:/volumes/codex_home
+      - simple_forge_home:/home/git/
+
+  # gtech:
+  #   image: myhub.local/xpu_comfyui
+  #   build: ./xpu_comfyui
+  #   init: true # A Complete Mess of an application
+  #   container_name: gtech.local
+  #   networks:
+  #     - default_net
+  #   ports:
+  #     - '8169:8188'
+  #   ipc: host
+  #   devices:
+  #     - /dev/dri:/dev/dri
+  #   volumes:
+  #     - gtech_home:/root
+  #     - /dev/dri/by-path:/dev/dri/by-path
+  #     - ${COMFYUI_BASE_PATH:?error}:/BASE
+  #   depends_on:
+  #     keygen:
+  #       condition: service_completed_successfully
+  jupyter:
+    image: myhub.local/xpu_dev
+    build: ./xpu_dev
+    container_name: xpu.local
+    networks:
+      - default_net
+    ports:
+      - '8189:8888'
+    ipc: host
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - jupyter_home:/root
+      - /dev/dri/by-path:/dev/dri/by-path
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+  simple_forge:
+    image: myhub.local/git_simple_remote
+    build: ./git_simple_remote
+    container_name: forge.local
+    init: true
+    networks:
+      default_net:
+        aliases:
+          - forge.local
+    volumes:
+      - simple_forge_home:/home/git
+    ports:
+      - '8122:22'
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+  codex:
+    image: myhub.local/codex_dev
+    build: ./codex_dev
+    container_name: codex.local
+    hostname: CODEX
+    init: true # We have no proper entrypoint, and this does the bare minimum to exit cleanly and not leak zombies
+    networks:
+      - default_net
+    volumes:
+      - codex_home:/root/
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
